@@ -5,19 +5,8 @@ Thin orchestrator: every plate is drawn by ``docxplus.manuscript_figures``; this
 script bootstraps the package path, skips loudly without failing when matplotlib
 is absent, and delegates the capacity figure to its numbered pipeline stage.
 
-Builds:
-  - output/figures/cover.png                  Cover plate
-  - output/figures/architecture.png           Fig 1: dual-contract package topology
-  - output/figures/cryptographic_pipeline.png Fig 2: sealing lineages and provenance
-  - output/figures/capacity.png               Fig 3: per-channel payload capacity
-  - output/figures/reproduction_lifecycle.png Fig 4: reproduction and transparency
-  - output/figures/redteam_matrix.png         Fig 5: threat model and hardening
-
-Every number a figure prints is read from ``manuscript_vars.variables()`` — the same
-source the manuscript prose draws its ``{{TOKENS}}`` from. Figures used to carry
-hand-typed values and drifted: one advertised a 255-byte metadata ceiling against an
-actual 8000, and another a PBKDF2 count from the legacy compatibility API rather than
-the shipped one. A figure is a claim; it derives from the code like every other claim.
+Figures and manuscript prose use the same values from
+``manuscript_vars.variables()``. The manuscript source lists the figures it uses.
 """
 
 from __future__ import annotations
