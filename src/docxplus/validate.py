@@ -14,9 +14,10 @@ import posixpath
 import struct
 import zipfile
 import zlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from urllib.parse import unquote, urlsplit
-from xml.etree.ElementTree import ParseError
+from xml.etree.ElementTree import Element, ParseError
 
 from defusedxml.common import DefusedXmlException
 from defusedxml.ElementTree import fromstring as _safe_fromstring
@@ -24,6 +25,8 @@ from defusedxml.ElementTree import fromstring as _safe_fromstring
 from .manifest import read_manifest
 from .opc import CONTENT_TYPES_PART, OpcPackage, read_package
 from .wordml import CT_DOCUMENT, NS_WORDML, REL_OFFICE_DOCUMENT
+
+_SurfaceObserver = Callable[[bytes, Element], None]
 
 # Expected failures decoding untrusted package, XML, JSON, and manifest fields.
 _MALFORMED_INPUT = (
@@ -80,7 +83,9 @@ def validate_package(pkg: OpcPackage, report: ValidationReport | None = None) ->
     return report
 
 
-def _check_opc(pkg: OpcPackage, report: ValidationReport) -> None:
+def _check_opc(
+    pkg: OpcPackage, report: ValidationReport, *, observe_surface: _SurfaceObserver | None = None,
+) -> None:
     if not pkg.relationships.get(""):
         report.fail(report.opc_errors, "missing root relationships (_rels/.rels)")
 
@@ -93,7 +98,9 @@ def _check_opc(pkg: OpcPackage, report: ValidationReport) -> None:
         if main not in pkg.parts or pkg.content_type_for(main) != CT_DOCUMENT:
             report.fail(report.opc_errors, "root officeDocument relationship has no correctly typed main document")
         else:
-            _check_xml_root(pkg.parts[main], f"{{{NS_WORDML}}}document", main, report)
+            _check_xml_root(
+                pkg.parts[main], f"{{{NS_WORDML}}}document", main, report, observe=observe_surface,
+            )
 
     for part in pkg.parts:
         if part == CONTENT_TYPES_PART:
@@ -117,7 +124,10 @@ def _root_target(target: str) -> str | None:
     return path if path not in (".", "..") and not path.startswith("../") else None
 
 
-def _check_xml_root(blob: bytes, expected: str, part: str, report: ValidationReport) -> None:
+def _check_xml_root(
+    blob: bytes, expected: str, part: str, report: ValidationReport, *,
+    observe: _SurfaceObserver | None = None,
+) -> None:
     try:
         root = _safe_fromstring(blob)
     except (ParseError, DefusedXmlException, ValueError, LookupError) as exc:
@@ -125,6 +135,8 @@ def _check_xml_root(blob: bytes, expected: str, part: str, report: ValidationRep
         return
     if root.tag != expected:
         report.fail(report.opc_errors, f"{part}: unexpected surface XML root {root.tag!r}; expected {expected}")
+    if observe is not None:
+        observe(blob, root)
 
 
 def _all_parts_reachable(pkg: OpcPackage) -> bool:
