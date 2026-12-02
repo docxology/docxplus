@@ -27,6 +27,7 @@ from .validate import (
     _check_odf,
     _check_odt_intelligence,
     _check_opc,
+    _SurfaceObserver,
     check_opc_signature_coverage,
 )
 
@@ -125,6 +126,13 @@ def inspect_document(
     serialized root and current package surface, not decoded payload consistency.
     Expected input errors remain stage diagnostics; invalid caller policy raises.
     """
+    return _inspect_document(data, expected_public_key, require_cosigners)
+
+
+def _inspect_document(
+    data: bytes, expected_public_key: bytes | None, require_cosigners: Sequence[bytes], *,
+    observe_opc_surface: _SurfaceObserver | None = None,
+) -> Inspection:
     keys = validate_inspection_policy(expected_public_key, require_cosigners)
     structure = ValidationReport()
     signature = {
@@ -157,7 +165,7 @@ def inspect_document(
         if is_odt:
             _check_odf(data, package, structure)
         else:
-            _check_opc(package, structure)
+            _check_opc(package, structure, observe_surface=observe_opc_surface)
             check_opc_signature_coverage(package, structure)
     except _MALFORMED_INPUT as exc:
         structure.fail(structure.opc_errors, _diagnostic(exc))
