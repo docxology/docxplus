@@ -37,7 +37,10 @@ uv run docxplus --help                                # the CLI
 Install **all three** extras. `dev` is pytest, `media` is Pillow for the LSB channel,
 `figures` is matplotlib. `scripts/build_figures.py` exits 0 when matplotlib is absent,
 so a render without `figures` reuses the committed plates instead of regenerating them
-— green, and not what you measured. CI uses the same locked all-extras sync.
+— green, and not what you measured. The [CI workflow](.github/workflows/ci.yml)
+declares the same locked all-extras sync. Check its
+[Actions page](https://github.com/docxology/docxplus/actions/workflows/ci.yml)
+for hosted run status.
 
 The optional steganographer backend needs an already-built Rust CLI, selected by
 `STEGANOGRAPHER_BIN` or `PATH`. Do not build or mutate a sibling checkout. The

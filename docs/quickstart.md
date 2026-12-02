@@ -1,7 +1,10 @@
 # Set up and verify docxplus
 
 Use Git and uv. Run the following commands from this repository's root.
-The verification below uses Python 3.14 and the committed lockfile.
+The commands below explicitly use Python 3.14 with the committed lockfile.
+For the default development interpreter, run `uv sync --locked --all-extras`
+without a Python override. uv then reads the repository pin from
+[`.python-version`](../.python-version).
 
 ```sh
 uv sync --locked --all-extras --python 3.14
