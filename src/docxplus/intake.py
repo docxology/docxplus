@@ -106,6 +106,12 @@ def _scan_xml(report: ThreatReport, part: str, blob: bytes):
 
 def scan(pkg: OpcPackage, policy: IntakePolicy = DEFAULT_POLICY) -> ThreatReport:
     """Inspect an in-memory package for intake threats (no execution)."""
+    return _scan_opc(pkg, policy)
+
+
+def _scan_opc(
+    pkg: OpcPackage, policy: IntakePolicy, *, scanned_xml: tuple[bytes, bool] | None = None,
+) -> ThreatReport:
     report = ThreatReport(part_count=len(pkg.parts))
     if report.part_count > policy.max_parts:
         report.oversized = True
@@ -136,8 +142,12 @@ def scan(pkg: OpcPackage, policy: IntakePolicy = DEFAULT_POLICY) -> ThreatReport
         ct = (pkg.content_type_for(part) or "").lower()
         if "xml" not in ct and not part.lower().endswith(".xml"):
             continue
-        root = _scan_xml(report, part, blob)
-        if root is not None and not policy.allow_altchunk and _has_altchunk(root):
+        if scanned_xml is not None and blob is scanned_xml[0]:
+            has_altchunk = scanned_xml[1]
+        else:
+            root = _scan_xml(report, part, blob)
+            has_altchunk = root is not None and not policy.allow_altchunk and _has_altchunk(root)
+        if has_altchunk:
             report.altchunk_imports.append(part)
 
     return report
@@ -228,19 +238,25 @@ def scan_odt(pkg: OdtPackage, policy: IntakePolicy = DEFAULT_POLICY) -> ThreatRe
 
 def _parse_xml(blob: bytes):
     """Safely parse XML, including UTF-32 encodings Expat cannot read directly."""
+    encoding = _xml_encoding(blob)
+    return _safe_fromstring(blob if encoding is None else blob.decode(encoding))
+
+
+def _xml_encoding(blob: bytes) -> str | None:
+    """Identify XML that intake decodes before passing it to Expat."""
     if blob.startswith((b"\xff\xfe\x00\x00", b"\x00\x00\xfe\xff")):
-        return _safe_fromstring(blob.decode("utf-32"))
+        return "utf-32"
     if blob.startswith(b"\x00\x00\x00<"):
-        return _safe_fromstring(blob.decode("utf-32-be"))
+        return "utf-32-be"
     if blob.startswith(b"<\x00\x00\x00"):
-        return _safe_fromstring(blob.decode("utf-32-le"))
+        return "utf-32-le"
     if blob.startswith((b"\xff\xfe", b"\xfe\xff")):
-        return _safe_fromstring(blob.decode("utf-16"))
+        return "utf-16"
     if blob.startswith(b"\x00<"):
-        return _safe_fromstring(blob.decode("utf-16-be"))
+        return "utf-16-be"
     if blob.startswith(b"<\x00"):
-        return _safe_fromstring(blob.decode("utf-16-le"))
-    return _safe_fromstring(blob)
+        return "utf-16-le"
+    return None
 
 
 def _odf_external_hrefs(root, source_part: str) -> list[str]:

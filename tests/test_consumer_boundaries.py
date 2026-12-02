@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from docxplus import intake, lsb, steg_bridge
+from docxplus.audit import audit_document
 from docxplus.odt_container import open_document
 
 
@@ -184,10 +185,13 @@ def test_declared_xml_encodings_cannot_hide_altchunk(encoding):
     data = pkg.to_bytes()
     report, _ = intake.safe_open(data)
     assert report.altchunk_imports == ["word/document.xml"]
+    assert audit_document(data)["threats"] == report.to_dict()
     with pytest.raises(intake.IntakeError):
         intake.safe_open(data, policy=intake.IntakePolicy(strict=True))
-    report, _ = intake.safe_open(data, policy=intake.IntakePolicy(strict=True, allow_altchunk=True))
+    allow_imports = intake.IntakePolicy(strict=True, allow_altchunk=True)
+    report, _ = intake.safe_open(data, policy=allow_imports)
     assert report.ok
+    assert audit_document(data, policy=allow_imports)["threats"] == report.to_dict()
 
 
 @pytest.mark.parametrize("href", ["//outside.invalid/a", "custom+transport:target", "mailto:a@example.invalid", "file:/tmp/resource"])

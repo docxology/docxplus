@@ -9,16 +9,16 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from pathlib import Path
-from xml.etree.ElementTree import ParseError
+from xml.etree.ElementTree import Element, ParseError
 
 from defusedxml.common import DefusedXmlException
 
 from .inspection import (
-    inspect_document,
+    _inspect_document,
     read_document_file,
     validate_inspection_policy,
 )
-from .intake import IntakeError, IntakePolicy, scan, scan_odt
+from .intake import IntakeError, IntakePolicy, _has_altchunk, _scan_opc, _xml_encoding, scan_odt
 from .odt import OdtPackage
 from .opc import OpcPackage
 
@@ -49,8 +49,16 @@ def _audit_document(
     policy: IntakePolicy,
 ) -> dict:
     """Keep independently available diagnostics, including on rejected inputs."""
-    inspection = inspect_document(
-        data, expected_public_key=expected_public_key, require_cosigners=require_cosigners,
+    scanned_xml: tuple[bytes, bool] | None = None
+
+    def observe_opc_surface(blob: bytes, root: Element) -> None:
+        nonlocal scanned_xml
+        # Intake decodes UTF-16 and UTF-32. Reuse observations for identical parser input.
+        if _xml_encoding(blob) is None:
+            scanned_xml = blob, not policy.allow_altchunk and _has_altchunk(root)
+
+    inspection = _inspect_document(
+        data, expected_public_key, require_cosigners, observe_opc_surface=observe_opc_surface,
     )
     errors = list(inspection.report["errors"])
     if not inspection.ok and not errors:
@@ -60,11 +68,11 @@ def _audit_document(
         errors.append("threat scan unavailable: package could not be parsed")
     else:
         try:
-            # scan/scan_odt, unlike safe_open, retain a report under strict policy.
+            # These scans retain a report under strict policy.
             if isinstance(inspection.package, OdtPackage):
                 threats = scan_odt(inspection.package, policy).to_dict()
             elif isinstance(inspection.package, OpcPackage):
-                threats = scan(inspection.package, policy).to_dict()
+                threats = _scan_opc(inspection.package, policy, scanned_xml=scanned_xml).to_dict()
             else:
                 raise TypeError("inspection returned an unsupported package type")
         except (IntakeError, ValueError, ParseError, DefusedXmlException) as exc:
