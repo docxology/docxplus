@@ -6,7 +6,7 @@ container. Follows the docxology `template_code_project` paradigm (tested `src/`
 shared `infrastructure/` layer — it is self-contained.
 
 Read this file, then the `AGENTS.md` in whichever directory you are about to touch.
-This one holds only what is true everywhere.
+Use the [project skill index](.agents/README.md) to locate task entry points. For document changes, validate both the editable source and the rendered surface before reporting success.
 
 | Directory | Its rules | Its inventory |
 | --- | --- | --- |
