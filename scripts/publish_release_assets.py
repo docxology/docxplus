@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Publish one reviewed docxplus asset bundle through native GitVault admission.
+"""Publish one reviewed docxplus asset bundle through the configured daf-git engine.
 
-The optional SDK is loaded only from the explicitly supplied vault configuration's
+The optional SDK is loaded only from the explicitly supplied engine configuration's
 adjacent _tools directory. This script never changes settings or credentials.
 """
 from __future__ import annotations
@@ -136,8 +136,9 @@ class Native:
         sys.dont_write_bytecode = True
         os.environ.pop("GH_DEBUG", None)
         self.config = config.resolve(strict=True)
+        require(self.config.name == "daf-git.toml", "expected the selected daf-git.toml")
         tools = self.config.parent / "_tools"
-        require(tools.is_dir(), "native SDK must be adjacent to the explicit vault configuration")
+        require(tools.is_dir(), "native SDK must be adjacent to the explicit engine configuration")
         sys.path.insert(0, str(tools))
         self.library = importlib.import_module("vaultlib")
         self.locks = importlib.import_module("vault_locks")
@@ -461,7 +462,7 @@ def main() -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     for command in ("plan", "apply"):
         sub = commands.add_parser(command)
-        sub.add_argument("--vault-config", type=Path, required=True)
+        sub.add_argument("--engine-config", type=Path, required=True)
         sub.add_argument("--assets", type=Path, required=True)
         if command == "plan":
             sub.add_argument("--release-id", type=int, required=True)
@@ -478,7 +479,7 @@ def main() -> int:
         plan = read_plan(args.plan) if args.command == "apply" else None
         if plan is not None:
             require(args.confirmation == confirmation_phrase(plan), "exact publication confirmation required")
-        native = Native(args.vault_config)
+        native = Native(args.engine_config)
         version = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
         if args.command == "plan":
             native.plans.require_enabled(native.cfg, "release")
