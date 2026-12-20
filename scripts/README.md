@@ -230,8 +230,8 @@ Use staged assets, plan and receipt paths beneath the real, Git-ignored
 before creation; operational records must not dirty the source they certify:
 
 ```bash
-.venv/bin/python scripts/publish_release_assets.py plan --vault-config <vault>/vault.toml --assets build/wfz-release/<assets-dir> --release-id ID --out build/wfz-release/<plan.json>
-.venv/bin/python scripts/publish_release_assets.py apply --vault-config <vault>/vault.toml --assets build/wfz-release/<assets-dir> --plan build/wfz-release/<plan.json> --confirmation '<exact phrase>' --receipt build/wfz-release/<receipt.json>
+.venv/bin/python scripts/publish_release_assets.py plan --engine-config <engine>/daf-git.toml --assets build/wfz-release/<assets-dir> --release-id ID --out build/wfz-release/<plan.json>
+.venv/bin/python scripts/publish_release_assets.py apply --engine-config <engine>/daf-git.toml --assets build/wfz-release/<assets-dir> --plan build/wfz-release/<plan.json> --confirmation '<exact phrase>' --receipt build/wfz-release/<receipt.json>
 ```
 
 Replace the angle-bracket placeholders before execution. Review the saved plan
