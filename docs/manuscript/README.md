@@ -55,8 +55,11 @@ for an unresolved cross-reference and for a missing figure. The full pipeline,
 including how numbering works and what is configurable, is documented in
 [`../manuscript-pipeline.md`](../manuscript-pipeline.md).
 
-Use the [pinned shared-render workflow](../manuscript-pipeline.md#verify-with-the-pinned-template)
-for a separate PDF, HTML, and provenance check.
+Use [Template at `87704fe`](https://github.com/docxology/template/commit/87704feae0a4490ef7dad9c931d268e8c30273c2)
+for the shared PDF, HTML, and provenance check. Follow the
+[pinned shared-render workflow](../manuscript-pipeline.md#verify-with-the-pinned-template)
+to hydrate the sections and configuration and generate figures before
+Template Stage 03.
 
 ## Editing rules
 
