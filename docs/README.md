@@ -16,6 +16,7 @@ Each document answers one question. Start with the one that matches yours.
 | Doc | Answers |
 | --- | --- |
 | [Setup and verification](quickstart.md) | Install the locked environment and inspect a delivered example. |
+| [Python API](api/README.md) | Choose a Python entry point for inspection, comparison, structure checks and package readers. |
 | [`cli.md`](cli.md) | **How do I run it?** Every subcommand, grouped by purpose, with what each verification verb does and does not let you conclude. |
 | [`cookbook.md`](cookbook.md) | **What can I build?** Buildable document kinds, each a real recipe. |
 | [`architecture.md`](architecture.md) | **How is the code laid out?** Module map, layering, data flow, and the boundary rules. |
