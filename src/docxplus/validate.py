@@ -115,13 +115,34 @@ def _check_opc(
         )
 
 
-def _root_target(target: str) -> str | None:
-    """Resolve an internal package-root edge without treating external URIs as parts."""
+def _resolve_internal_target(base_dir: str, target: str) -> str | None:
+    """Resolve an internal relationship target to a canonical package part name.
+
+    Relationship targets are URI references. Under the internal-only policy the
+    resolver rejects external schemes, network locations, queries and fragments,
+    percent-decodes the path, and normalizes it against ``base_dir``. A path that
+    escapes the package root has no part name and yields ``None``.
+    """
     uri = urlsplit(target)
     if uri.scheme or uri.netloc or uri.query or uri.fragment:
         return None
-    path = posixpath.normpath(unquote(uri.path, errors="strict").lstrip("/"))
-    return path if path not in (".", "..") and not path.startswith("../") else None
+    decoded = unquote(uri.path, errors="strict")
+    if not decoded:
+        return None
+    if decoded.startswith("/"):
+        resolved = posixpath.normpath(decoded.lstrip("/"))
+    else:
+        resolved = posixpath.normpath(
+            posixpath.join(base_dir, decoded) if base_dir else decoded
+        )
+    if resolved in ("", ".", "..") or resolved.startswith("../"):
+        return None
+    return resolved
+
+
+def _root_target(target: str) -> str | None:
+    """Resolve an internal package-root edge without treating external URIs as parts."""
+    return _resolve_internal_target("", target)
 
 
 def _check_xml_root(
@@ -144,18 +165,15 @@ def _all_parts_reachable(pkg: OpcPackage) -> bool:
     from the package root, following only sources already proven reachable. A part
     referenced solely by another *orphan* part must NOT count as reachable — a plain
     "is any relationship a target" check would wrongly pass such orphan chains."""
-    import posixpath
-
     def targets_of(source: str) -> set[str]:
         base_dir = "" if source == "" else posixpath.dirname(source)
         out: set[str] = set()
         for rel in pkg.relationships.get(source, []):
             if rel.mode == "External":
                 continue
-            resolved = posixpath.normpath(
-                posixpath.join(base_dir, rel.target) if base_dir else rel.target
-            )
-            out.add(resolved.lstrip("/"))
+            resolved = _resolve_internal_target(base_dir, rel.target)
+            if resolved is not None:
+                out.add(resolved)
         return out
 
     reachable: set[str] = set()

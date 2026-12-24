@@ -169,3 +169,13 @@ def test_odf_add_part_does_not_overwrite_existing_bytes():
     with pytest.raises(OpcError):
         package.add_part("content.xml", b"replacement", "text/xml")
     assert package.parts["content.xml"] == original
+
+
+def test_odt_dot_prefixed_and_plain_part_names_round_trip():
+    """Audit finding #22: distinct dot-prefixed names must not normalise together."""
+    package = new_base_odt(["declarations"])
+    package.add_part(".hidden/x", b"dot", "text/plain")
+    package.add_part("hidden/x", b"plain", "text/plain")
+    roundtrip = OdtPackage.from_bytes(package.to_bytes())
+    assert roundtrip.parts[".hidden/x"] == b"dot"
+    assert roundtrip.parts["hidden/x"] == b"plain"

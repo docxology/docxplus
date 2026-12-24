@@ -147,6 +147,11 @@ the log does not contradict itself, which a wholly rewritten log also achieves.
 
 ## Inspection and intake
 
+Every command that reads a document input accepts `--max-input-bytes` (default
+64 MiB) and reads it as a bounded regular file without following leaf or ancestor
+symlinks, matching `audit`/`compare`/`export`. Symlinked or oversized inputs fail
+with a clear error and nonzero exit.
+
 ### `scan` / `odt-scan`
 
 Threat-scan a file of unknown origin. **Executes no carried recipe.** OOXML reports

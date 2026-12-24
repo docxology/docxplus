@@ -244,3 +244,45 @@ def test_opc_signature_coverage_enumerates_actual_channel_storage(channel):
     report = ValidationReport()
     check_opc_signature_coverage(pkg, report)
     assert report.ok
+
+
+def test_percent_encoded_relationship_target_is_reachable():
+    """Audit finding #19: a URI-encoded target denotes its decoded part name."""
+    pkg = new_base_document(["hello"])
+    pkg.set_default_type("xml", "application/xml")
+    pkg.add_part("word/a b.xml", b"<x/>", "application/xml")
+    pkg.add_relationship(
+        Relationship("rIdEncoded", "urn:test", "a%20b.xml"),
+        source_part="word/document.xml",
+    )
+    report = validate_package(pkg)
+    assert report.ok, report.opc_errors
+
+
+def test_relationship_target_resolver_handles_uri_forms():
+    """The reachability walk and root resolver share one internal-target policy."""
+    from docxplus.validate import _resolve_internal_target
+
+    assert _resolve_internal_target("word", "a%20b.xml") == "word/a b.xml"
+    assert _resolve_internal_target("word", "./a.xml") == "word/a.xml"
+    assert _resolve_internal_target("word", "../word/a.xml") == "word/a.xml"
+    assert _resolve_internal_target("word", "/word/a.xml") == "word/a.xml"
+    assert _resolve_internal_target("word", "a.xml?query=1") is None
+    assert _resolve_internal_target("word", "a.xml#fragment") is None
+    assert _resolve_internal_target("word", "https://example.com/a.xml") is None
+    assert _resolve_internal_target("word", "../../outside.xml") is None
+
+
+def test_external_relationship_does_not_make_a_part_reachable():
+    """External targets are off-package and must not satisfy the OPC graph."""
+    pkg = new_base_document(["hello"])
+    pkg.set_default_type("xml", "application/xml")
+    pkg.add_part("word/orphan.xml", b"<x/>", "application/xml")
+    pkg.add_relationship(
+        Relationship("rIdExternal", "urn:test", "https://example.com/orphan.xml",
+                     mode="External"),
+        source_part="",
+    )
+    report = validate_package(pkg)
+    assert not report.ok
+    assert any("reachable" in error for error in report.opc_errors)

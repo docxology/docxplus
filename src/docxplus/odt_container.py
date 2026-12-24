@@ -185,7 +185,7 @@ class OdtPlusBuilder:
             # digest matches what a reader reproduces rather than the author's tree.
             with tempfile.TemporaryDirectory() as td:
                 clean = payloads.unpack_project(
-                    blob, Path(td) / "proj",
+                    blob, Path(td).resolve() / "proj",
                     max_uncompressed=(payloads.MAX_PROJECT_UNCOMPRESSED
                                       if max_uncompressed is None else max_uncompressed),
                 )

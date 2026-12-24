@@ -266,7 +266,7 @@ def test_odt_builder_accepts_base_package(tmp_path):
     assert reader.extract("data") == b"123"
 
 
-def test_odt_error_branches():
+def test_odt_error_branches(tmp_path):
     """Verify various ContainerError conditions in OdtPlusBuilder and OdtPlusReader."""
     # Add decoy with duplicate slot
     b = OdtPlusBuilder().add_module("dup", b"data")
@@ -275,9 +275,7 @@ def test_odt_error_branches():
 
     # Add reproduce with missing recipe
     with pytest.raises(ContainerError, match="no .docxplus-reproduce"):
-        import tempfile
-        with tempfile.TemporaryDirectory() as td:
-            OdtPlusBuilder().add_project("proj", td, reproduce=True)
+        OdtPlusBuilder().add_project("proj", tmp_path, reproduce=True)
 
 
 

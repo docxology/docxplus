@@ -27,6 +27,7 @@ from pathlib import Path
 from . import crypto, payloads, shamir
 from .container import ContainerError, DocxPlusBuilder, DocxPlusReader
 from .fileext import document_paths, preflight_document, write_document
+from .inspection import MAX_DOCUMENT_BYTES, read_document_file
 from .reproduce import ReproError
 from .secure_io import SecretExistsError, write_secret
 from .validate import validate_bytes
@@ -36,12 +37,21 @@ from .validate import validate_bytes
 ODT_CLI_CHANNELS = ("odt_package_part", "odt_metadata", "stego_media")
 
 
-def _read_key(filename: str, label: str) -> bytes:
-    path = Path(filename)
-    if not path.is_file():
-        raise ValueError(f"{label} file not found: {filename!r}")
+def _read_document(path: str | Path, max_bytes: int) -> bytes:
+    """Bounded no-follow read of a document input with path context on failure."""
     try:
-        return bytes.fromhex(path.read_text(encoding="utf-8").strip())
+        return read_document_file(path, max_bytes=max_bytes)
+    except (ValueError, OSError, NotImplementedError) as exc:
+        raise ValueError(f"cannot read document {str(path)!r}: {exc}") from exc
+
+
+def _read_key(filename: str, label: str) -> bytes:
+    try:
+        raw = read_document_file(filename)
+    except (ValueError, OSError, NotImplementedError) as exc:
+        raise ValueError(f"cannot read {label} file {filename!r}: {exc}") from exc
+    try:
+        return bytes.fromhex(raw.decode("utf-8").strip())
     except (ValueError, UnicodeError) as exc:
         raise ValueError(f"invalid hex {label} in {filename!r}: {exc}") from exc
 
@@ -111,7 +121,7 @@ def _payload_file(path: Path, payload_type: str) -> object:
         raise ValueError("--payload-type docxplus requires the add_nested builder API")
     if payload_type not in ("bytes", "text", "json"):
         raise ValueError(f"unsupported CLI payload type: {payload_type!r}")
-    raw = path.read_bytes()
+    raw = read_document_file(path)
     if payload_type == "text":
         return raw.decode("utf-8")
     if payload_type == "json":
@@ -265,7 +275,7 @@ def _cmd_build(args: argparse.Namespace) -> int:
 
 
 def _cmd_inspect(args: argparse.Namespace) -> int:
-    reader = DocxPlusReader.from_bytes(Path(args.docx).read_bytes())
+    reader = DocxPlusReader.from_bytes(_read_document(args.docx, args.max_input_bytes))
     print(json.dumps({
         "modules": [r.to_dict() for r in reader.manifest.records],
         "merkle_root": reader.merkle_root(),
@@ -276,7 +286,7 @@ def _cmd_inspect(args: argparse.Namespace) -> int:
 
 
 def _cmd_graph(args: argparse.Namespace) -> int:
-    reader = DocxPlusReader.from_bytes(Path(args.docx).read_bytes())
+    reader = DocxPlusReader.from_bytes(_read_document(args.docx, args.max_input_bytes))
     print(f"{Path(args.docx).name}  [signature: {reader.signature_status()}]")
     print(f"  merkle_root: {reader.merkle_root()[:16]}…" if reader.merkle_root() else "  (no modules)")
     for r in reader.manifest.records:
@@ -292,7 +302,7 @@ def _extraction_credentials(args: argparse.Namespace) -> dict:
     if args.private_key:
         creds["private_key"] = _read_key(args.private_key, "private key")
     if args.share:
-        creds["shares"] = [Path(p).read_bytes() for p in args.share]
+        creds["shares"] = [read_document_file(p) for p in args.share]
     return creds
 
 
@@ -310,7 +320,7 @@ def _preflight_extraction(args: argparse.Namespace, document: str) -> None:
 
 def _cmd_extract(args: argparse.Namespace) -> int:
     try:
-        reader = DocxPlusReader.from_bytes(Path(args.docx).read_bytes())
+        reader = DocxPlusReader.from_bytes(_read_document(args.docx, args.max_input_bytes))
     except Exception as exc:  # noqa: BLE001 — CLI boundary: report any failure cleanly
         sys.stderr.write(f"error: failed to open document {args.docx!r}: {exc}\n")
         return 1
@@ -333,7 +343,7 @@ def _cmd_unpack_project(args: argparse.Namespace) -> int:
     from .odt_container import open_document
 
     _distinct_outputs([Path(args.dest)], _extraction_inputs(args, args.docx))
-    reader = open_document(Path(args.docx).read_bytes())
+    reader = open_document(_read_document(args.docx, args.max_input_bytes))
     creds = _extraction_credentials(args)
     dest = reader.extract_project(args.slot, args.dest,
                                   max_uncompressed=args.max_uncompressed, **creds)
@@ -344,7 +354,7 @@ def _cmd_unpack_project(args: argparse.Namespace) -> int:
 def _cmd_verify_reproduction(args: argparse.Namespace) -> int:
     from .odt_container import open_document
 
-    reader = open_document(Path(args.docx).read_bytes())
+    reader = open_document(_read_document(args.docx, args.max_input_bytes))
     expected = _read_key(args.expected_key, "expected key") if args.expected_key else None
     info = reader.verify_reproduction(args.slot, expected_public_key=expected)
     if expected is None:
@@ -367,7 +377,7 @@ def _cmd_reproduce(args: argparse.Namespace) -> int:
     from .odt_container import open_document
 
     _distinct_outputs([Path(args.dest)], _extraction_inputs(args, args.docx))
-    reader = open_document(Path(args.docx).read_bytes())
+    reader = open_document(_read_document(args.docx, args.max_input_bytes))
     creds = _extraction_credentials(args)
     result = reader.reproduce(args.slot, args.dest, allow_execution=True,
                               max_uncompressed=args.max_uncompressed, **creds)
@@ -406,9 +416,7 @@ def _cmd_verify_transparency(args: argparse.Namespace) -> int:
 
     if args.sth:
         expected_key = (
-            bytes.fromhex(Path(args.expected_key).read_text().strip())
-            if args.expected_key
-            else None
+            _read_key(args.expected_key, "expected key") if args.expected_key else None
         )
         sth = json.loads(Path(args.sth).read_text())
         verified = log.verify_signed_tree_head(sth, expected_public_key=expected_key)
@@ -470,7 +478,7 @@ def _cmd_odt_build(args: argparse.Namespace) -> int:
 def _cmd_odt_inspect(args: argparse.Namespace) -> int:
     from .odt_container import OdtPlusReader
 
-    reader = OdtPlusReader.from_bytes(Path(args.odt).read_bytes())
+    reader = OdtPlusReader.from_bytes(_read_document(args.odt, args.max_input_bytes))
     print(json.dumps({
         "modules": [r.to_dict() for r in reader.manifest.records],
         "merkle_root": reader.merkle_root(),
@@ -484,7 +492,7 @@ def _cmd_odt_extract(args: argparse.Namespace) -> int:
     from .odt_container import OdtPlusReader
 
     try:
-        reader = OdtPlusReader.from_bytes(Path(args.odt).read_bytes())
+        reader = OdtPlusReader.from_bytes(_read_document(args.odt, args.max_input_bytes))
     except Exception as exc:  # noqa: BLE001 — CLI boundary: report any failure cleanly
         sys.stderr.write(f"error: failed to open ODT document {args.odt!r}: {exc}\n")
         return 1
@@ -506,7 +514,7 @@ def _cmd_odt_extract(args: argparse.Namespace) -> int:
 def _cmd_odt_validate(args: argparse.Namespace) -> int:
     from .validate import validate_odt_bytes
 
-    report = validate_odt_bytes(Path(args.odt).read_bytes())
+    report = validate_odt_bytes(_read_document(args.odt, args.max_input_bytes))
     print(json.dumps(report.to_dict(), indent=2))
     return 0 if report.ok else 1
 
@@ -517,7 +525,9 @@ def _cmd_odt_scan(args: argparse.Namespace) -> int:
 
     policy = intake.IntakePolicy(strict=args.strict)
     try:
-        report, _reader = intake.safe_open_odt(Path(args.odt).read_bytes(), policy=policy)
+        report, _reader = intake.safe_open_odt(
+            _read_document(args.odt, args.max_input_bytes), policy=policy
+        )
     except intake.IntakeError as exc:
         print(str(exc))
         return 1
@@ -596,13 +606,10 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     """
     from .odt_container import open_document
 
-    data = Path(args.document).read_bytes()
+    data = _read_document(args.document, args.max_input_bytes)
     reader = open_document(data)
-    expected = (
-        bytes.fromhex(Path(args.expected_key).read_text().strip())
-        if args.expected_key else None
-    )
-    cosigners = [bytes.fromhex(Path(k).read_text().strip()) for k in (args.require_cosigner or [])]
+    expected = _read_key(args.expected_key, "expected key") if args.expected_key else None
+    cosigners = [_read_key(k, "co-signer key") for k in (args.require_cosigner or [])]
 
     report = {
         "document": str(args.document),
@@ -632,7 +639,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
 
 
 def _cmd_validate(args: argparse.Namespace) -> int:
-    report = validate_bytes(Path(args.docx).read_bytes())
+    report = validate_bytes(_read_document(args.docx, args.max_input_bytes))
     print(json.dumps(report.to_dict(), indent=2))
     return 0 if report.ok else 1
 
@@ -642,7 +649,9 @@ def _cmd_scan(args: argparse.Namespace) -> int:
 
     policy = intake.IntakePolicy(strict=args.strict)
     try:
-        report, _reader = intake.safe_open(Path(args.docx).read_bytes(), policy=policy)
+        report, _reader = intake.safe_open(
+            _read_document(args.docx, args.max_input_bytes), policy=policy
+        )
     except intake.IntakeError as exc:
         print(str(exc))
         return 1
@@ -924,7 +933,6 @@ def main(argv: list[str] | None = None) -> int:
 
     from .audit import MAX_AUDIT_DOCUMENTS
     from .export import MAX_EXPORT_BYTES, MAX_EXPORT_MODULES
-    from .inspection import MAX_DOCUMENT_BYTES
 
     au = sub.add_parser("audit", help="batch structural/threat/pinned-identity audit; no payload decoding")
     au.add_argument("documents", nargs="+", help="document files, detected by container bytes")
@@ -955,6 +963,12 @@ def main(argv: list[str] | None = None) -> int:
                                      help="required complete co-signer identity; needs --expected-key")
         workflow_parser.add_argument("--max-input-bytes", type=int, default=MAX_DOCUMENT_BYTES,
                                      help="bounded regular no-follow file read before ZIP parsing")
+
+    for document_parser in (i, g, e, up, vr, rp, vf, v, sc, oi, oe, ov, os_):
+        document_parser.add_argument(
+            "--max-input-bytes", type=int, default=MAX_DOCUMENT_BYTES,
+            help="bounded regular no-follow file read before parsing",
+        )
 
     args = parser.parse_args(argv)
     try:
