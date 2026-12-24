@@ -414,3 +414,44 @@ def test_signed_reproduction_binds_source_even_when_outputs_match(tmp_path):
     assert result["toolchain_match"]
     assert not result["source_match"]
     assert not result["match"]
+
+
+@pytest.mark.parametrize("profile", ["docx", "odt"])
+def test_internal_reproduce_workspace_survives_a_symlinked_temp_root(
+    tmp_path, monkeypatch, profile,
+):
+    """Audit finding #18: an internally created temp root may cross /var -> /private/var.
+
+    The no-follow extraction boundary must receive the resolved workspace path, while
+    caller-supplied project paths keep their existing symlink-ancestor refusal.
+    """
+    import tempfile
+
+    from docxplus.odt_container import OdtPlusBuilder
+
+    real_temp = tmp_path / "real-temp"
+    real_temp.mkdir()
+    linked_temp = tmp_path / "linked-temp"
+    linked_temp.symlink_to(real_temp, target_is_directory=True)
+    monkeypatch.setenv("TMPDIR", str(linked_temp))
+    monkeypatch.setattr(tempfile, "tempdir", None)
+
+    project = real_temp / "project"
+    _make_repro_project(project)
+    spec = reproduce.load_recipe(project)
+    builder = DocxPlusBuilder() if profile == "docx" else OdtPlusBuilder()
+    builder.add_project("source", project, reproduce=spec)
+    assert builder.build()
+
+
+def test_cpu_limit_follows_the_declared_timeout(tmp_path):
+    """Audit finding #21: a 300s reproduction budget must not be cut off at 60s CPU."""
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "limits.py").write_text(
+        "import resource\n"
+        "open('cpu-limit.txt', 'w').write(str(resource.getrlimit(resource.RLIMIT_CPU)[0]))\n"
+    )
+    spec = ReproSpec(["{python}", "limits.py"], ["cpu-limit.txt"], timeout=300)
+    reproduce.run_and_digest(project, spec)
+    assert (project / "cpu-limit.txt").read_text() == "300"

@@ -151,6 +151,7 @@ run code a document carries. Its safety rests on two invariants:
 2. **Execution requires confinement.** Missing Seatbelt on macOS or bubblewrap on
    Linux raises `ReproError`; there is no raw/unshare-only fallback. Private scratch,
    scrubbed environment, stdin closure and a wall-clock deadline limit exposure.
+   The child's CPU rlimit follows that same declared, clamped timeout.
    Linux uses private user/PID/network namespaces, private procfs, a new session
    and a read-only host root. The carried command is private
    PID 1, `--` ends bubblewrap's own options so a command cannot supply

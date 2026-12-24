@@ -76,7 +76,8 @@ reproduction claim needs an actual full-project recipe and source-bound run evid
    execute or write. Without pidfd support Linux execution refuses. CPU, address-space and
    file-size limits are per-process controls, not aggregate quotas, and no UID-wide
    process cap is applied because it would refuse namespace creation on a busy
-   desktop. The macOS Seatbelt profile requests write/network confinement and
+   desktop. The CPU limit equals the declared, reader-clamped wall-clock timeout
+   (`MAX_REPRO_SECONDS`); there is no separate lower CPU cap. The macOS Seatbelt profile requests write/network confinement and
    process-fork denial, so subprocess recipes require Linux. Native macOS enforcement
    remains unqualified here; capability and production custody qualification need
    actual platform receipts, not source-code inference. A failed cleanup join is

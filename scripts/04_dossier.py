@@ -43,7 +43,7 @@ def main() -> int:
                                  "merkle_root": reader.merkle_root()[:16] + "…"}
 
     with tempfile.TemporaryDirectory() as td:
-        restored = reader.extract_project("source", Path(td) / "src", password="reproduce")
+        restored = reader.extract_project("source", Path(td).resolve() / "src", password="reproduce")
         checks["project_extracted"] = (
             payloads.pack_project(restored) == payloads.pack_project(project_root() / "src")
         )

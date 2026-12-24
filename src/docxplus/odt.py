@@ -207,7 +207,9 @@ class OdtPackage:
 
             normalised: dict[str, str] = {}
             for name in names:
-                key = _pp.normpath(name.replace("\\", "/")).lstrip("./")
+                if not name.endswith("/"):
+                    _reject_unsafe_entry(name)
+                key = _pp.normpath(name.replace("\\", "/"))
                 if key in normalised:
                     raise OpcError(
                         f"colliding ODT entry names: {normalised[key]!r} and {name!r}"

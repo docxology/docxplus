@@ -170,12 +170,16 @@ def _sandbox_wrap(argv: list[str], project_dir: Path, temp_dir: Path,
     )
 
 
-def _apply_limits() -> None:  # pragma: no cover - runs in the child process
-    """Apply per-process CPU, address-space and file-size limits."""
+def _apply_limits(cpu_seconds: int) -> None:  # pragma: no cover - runs in the child process
+    """Apply per-process CPU, address-space and file-size limits.
+
+    ``cpu_seconds`` is the declared, reader-clamped wall-clock budget passed in by
+    :func:`run_and_digest`; the CPU limit must not silently undercut it.
+    """
     try:
         import resource
 
-        resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
+        resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
         try:
             resource.setrlimit(resource.RLIMIT_AS, (2 * 1024**3, 2 * 1024**3))
         except (ValueError, OSError):
@@ -344,7 +348,8 @@ def run_and_digest(project_dir: Path, spec: ReproSpec) -> str:
     requests process-fork denial; subprocess recipes require the Linux backend.
     """
     project_dir = Path(project_dir).resolve()
-    deadline = time.monotonic() + max(1, min(spec.timeout, MAX_REPRO_SECONDS))
+    effective_timeout = max(1, min(spec.timeout, MAX_REPRO_SECONDS))
+    deadline = time.monotonic() + effective_timeout
     before = _snapshot(project_dir, spec.outputs, deadline)
     command = list(spec.command)
     if not command:
@@ -361,13 +366,14 @@ def run_and_digest(project_dir: Path, spec: ReproSpec) -> str:
     # as a success. Redirecting to real files puts the child's own RLIMIT_FSIZE back
     # in the path, and the parent reads only a bounded prefix for its message.
     with tempfile.TemporaryDirectory(prefix="docxplus-repro-") as stream_dir:
-        scratch = Path(stream_dir) / "tmp"
+        stream_root = Path(stream_dir).resolve()
+        scratch = stream_root / "tmp"
         scratch.mkdir()
         environment = _scrubbed_env()
         environment.update({key: str(scratch) for key in ("TMPDIR", "TMP", "TEMP")})
-        stdout_path = Path(stream_dir) / "stdout"
-        stderr_path = Path(stream_dir) / "stderr"
-        status_path = Path(stream_dir) / "sandbox-status"
+        stdout_path = stream_root / "stdout"
+        stderr_path = stream_root / "stderr"
+        status_path = stream_root / "sandbox-status"
         linux = sys.platform.startswith("linux")
         with open(stdout_path, "wb") as out_stream, open(stderr_path, "wb") as err_stream, \
                 open(status_path, "w+b") as status_stream:
@@ -383,7 +389,10 @@ def run_and_digest(project_dir: Path, spec: ReproSpec) -> str:
                 stdin=subprocess.DEVNULL,
                 stdout=out_stream,
                 stderr=err_stream,
-                preexec_fn=_apply_limits if os.name == "posix" else None,  # noqa: PLW1509 - single-threaded, POSIX rlimits
+                preexec_fn=(  # noqa: PLW1509 - single-threaded, POSIX rlimits
+                    functools.partial(_apply_limits, effective_timeout)
+                    if os.name == "posix" else None
+                ),
                 pass_fds=(status_stream.fileno(),) if linux else (),
                 start_new_session=True,
             )
@@ -611,7 +620,7 @@ def hermetic_extract_and_reproduce(
     from .payloads import unpack_project
 
     with tempfile.TemporaryDirectory(prefix=temp_dir_prefix) as td:
-        proj_dir = Path(td) / "workspace"
+        proj_dir = Path(td).resolve() / "workspace"
         unpack_project(packed_project, proj_dir)
         return reproduce_and_compare(proj_dir, attestation)
 
