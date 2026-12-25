@@ -128,6 +128,32 @@ def test_project_example_attests_its_portable_recipe(tmp_path, builder_type):
     assert reproduced["output_digest_scheme"] == OUTPUT_DIGEST_SCHEME
 
 
+def test_workflow_scripts_resolve_their_internal_temp_roots(tmp_path, monkeypatch):
+    """Audit #24: a symlinked TMPDIR must not leak into the no-follow boundary."""
+    import tempfile
+
+    real_temp = tmp_path.parent / f"{tmp_path.name}-real-temp"
+    real_temp.mkdir()
+    linked_temp = tmp_path.parent / f"{tmp_path.name}-linked-temp"
+    linked_temp.symlink_to(real_temp, target_is_directory=True)
+    monkeypatch.setenv("TMPDIR", str(linked_temp))
+    monkeypatch.setattr(tempfile, "tempdir", None)
+
+    source = tmp_path / "src" / "docxplus"
+    source.mkdir(parents=True)
+    (source / "container.py").write_text("# carried source fixture\n")
+    monkeypatch.setattr(project_paths, "_ROOT", tmp_path)
+
+    for name in ("05_living_manuscript", "06_project_roundtrip"):
+        assert load_script(name).main() == 0, name
+
+    template = tmp_path / "template"
+    (template / "pkg").mkdir(parents=True)
+    (template / "pkg" / "file.txt").write_text("content")
+    monkeypatch.setenv("DOCXPLUS_TEMPLATE_PROJECT", str(template))
+    assert load_script("07_template_roundtrip").main() == 0
+
+
 @pytest.mark.parametrize("change", ["missing", "extra"])
 def test_template_comparison_rejects_empty_directory_changes(tmp_path, change):
     """DEL9: use real directory snapshots, with unchanged file bytes and modes."""

@@ -164,7 +164,7 @@ def carried_junk(restored: dict, excluded: tuple[str, ...]) -> list[str]:
 
 def main() -> int:
     dirs = ensure_output_dirs()
-    workdir = Path(tempfile.mkdtemp(prefix="docxplus-roundtrip-"))
+    workdir = Path(tempfile.mkdtemp(prefix="docxplus-roundtrip-")).resolve()
     report: dict = {"profiles": {}, "cross_profile": {}, "checks": [],
                     "authored_command": json.loads(recipe_json())["command"]}
     failures: list[str] = []

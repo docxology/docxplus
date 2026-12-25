@@ -141,7 +141,9 @@ docxplus verify-transparency log.json --sth sth.json --expected-key signer.pub \
 ```
 
 A log offered without `--sth` is reported **UNAUTHENTICATED**: a clean chain only shows
-the log does not contradict itself, which a wholly rewritten log also achieves.
+the log does not contradict itself, which a wholly rewritten log also achieves. The log,
+STH and consistency-proof inputs are read through the bounded no-follow boundary
+(`--max-input-bytes`, default 64 MiB); non-object JSON is reported as a structured error.
 
 ---
 
@@ -300,4 +302,5 @@ nonzero and says so. Shares also use exclusive private creation. Ordinary
 
 Append an attestation to a log, optionally emitting a signed tree head with
 `--signing-key`. Without one it says the log is **UNANCHORED**. `--timestamp` pins the
-entry time for reproducible builds.
+entry time for reproducible builds. The existing log, `--attestation` and `--metadata`
+inputs pass the same bounded no-follow boundary and must be JSON objects.

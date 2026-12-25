@@ -39,6 +39,42 @@ def test_unreachable_part_flagged():
     assert any("reachable" in e for e in report.opc_errors)
 
 
+def test_unreachable_rels_suffix_part_is_not_exempt():
+    """A plain .rels part outside the relationship-index locations is still a part."""
+    pkg = new_base_document(["hello"])
+    pkg.set_default_type("rels", "application/xml")
+    pkg.add_part("hidden.rels", b"<evil/>", "application/xml")
+    report = validate_package(pkg)
+    assert not report.ok
+    assert any("reachable" in e for e in report.opc_errors)
+
+
+def test_empty_surface_digest_fails_validate_and_inspect():
+    """Surface binding must not be skipped when the stored digest is absent."""
+    from docxplus import crypto
+    from docxplus.inspection import inspect_document
+    from docxplus.manifest import MANIFEST_PART, Manifest
+
+    private, public = generate_signing_key()
+    data = DocxPlusBuilder(paragraphs=["hello"]).sign(private).build()
+    pkg = read_package(data)
+    manifest = Manifest.from_bytes(pkg.parts[MANIFEST_PART])
+    manifest.surface_digest = ""
+    manifest.public_key = public.hex()
+    manifest.signature = crypto.sign(manifest.canonical_body(), private).hex()
+    pkg.parts[MANIFEST_PART] = manifest.to_bytes()
+    tampered = pkg.to_bytes()
+
+    report = validate_bytes(tampered)
+    assert not report.ok
+    assert any("surface_digest" in error for error in report.intelligence_errors)
+
+    inspection = inspect_document(tampered)
+    assert inspection.ok is False
+    assert any("surface_digest" in error
+               for error in inspection.report["intelligence"]["errors"])
+
+
 def test_missing_main_document_flagged():
     pkg = OpcPackage()
     pkg.set_default_type("xml", "application/xml")
@@ -110,9 +146,12 @@ def test_validate_mce_channel():
     rec = chan.embed(pkg, b"sample mce data", slot="slot_mce")
 
     # Check valid MCE channel in package
+    from docxplus.container import _compute_surface_digest
     from docxplus.manifest import Manifest, write_manifest
     m = Manifest()
     m.add(rec)
+    write_manifest(pkg, m)
+    m.surface_digest = _compute_surface_digest(pkg)
     write_manifest(pkg, m)
 
     report = validate_package(pkg)

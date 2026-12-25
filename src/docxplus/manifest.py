@@ -53,10 +53,11 @@ def _validate_document(doc: object) -> None:
         raise ValueError("invalid manifest object fields")
     if doc["version"] != FORMAT_VERSION:
         raise ValueError(f"unsupported manifest version: {doc['version']!r}")
-    for key in ("merkle_root", "surface_digest"):
-        value = doc[key]
-        if not isinstance(value, str) or (value and not _is_digest(value)):
-            raise ValueError(f"invalid manifest {key}")
+    merkle_root = doc["merkle_root"]
+    if not isinstance(merkle_root, str) or (merkle_root and not _is_digest(merkle_root)):
+        raise ValueError("invalid manifest merkle_root")
+    if not _is_digest(doc["surface_digest"]):
+        raise ValueError("invalid manifest surface_digest")
     sig = doc["signature"]
     if not isinstance(sig, dict) or set(sig) != {"algorithm", "public_key", "value"}:
         raise ValueError("invalid manifest signature object")
