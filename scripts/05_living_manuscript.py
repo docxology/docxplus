@@ -82,7 +82,7 @@ def main() -> int:
     verified = reader.verify_reproduction(CARRIED_SLOT, expected_public_key=pub)
     with tempfile.TemporaryDirectory() as td:
         run = reader.reproduce(
-            CARRIED_SLOT, Path(td) / "src", allow_execution=True, password="reproduce"
+            CARRIED_SLOT, Path(td).resolve() / "src", allow_execution=True, password="reproduce"
         )
 
     report = {

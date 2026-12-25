@@ -158,7 +158,7 @@ def main() -> int:
     check("docxplus.provenance_pinned", docx_reader.verify_provenance(expected_public_key=pub))
     with tempfile.TemporaryDirectory(prefix="docxplus-template-docx-") as temporary:
         docx_out = docx_reader.extract_project(
-            "template_code_project", Path(temporary) / "source", password="round-trip"
+            "template_code_project", Path(temporary).resolve() / "source", password="round-trip"
         )
         docx_cmp = compare(before, snapshot(docx_out))
     check("docxplus.roundtrip_identical", docx_cmp["identical"], json.dumps(docx_cmp)[:400])
@@ -192,7 +192,7 @@ def main() -> int:
     check("odtplus.provenance_pinned", odt_reader.verify_provenance(expected_public_key=pub))
     with tempfile.TemporaryDirectory(prefix="docxplus-template-odt-") as temporary:
         odt_out = odt_reader.extract_project(
-            "template_code_project", Path(temporary) / "source", password="round-trip"
+            "template_code_project", Path(temporary).resolve() / "source", password="round-trip"
         )
         odt_cmp = compare(before, snapshot(odt_out))
     check("odtplus.roundtrip_identical", odt_cmp["identical"], json.dumps(odt_cmp)[:400])

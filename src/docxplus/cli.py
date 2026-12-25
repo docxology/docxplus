@@ -45,6 +45,34 @@ def _read_document(path: str | Path, max_bytes: int) -> bytes:
         raise ValueError(f"cannot read document {str(path)!r}: {exc}") from exc
 
 
+def _read_text_input(path: str | Path, label: str, max_bytes: int) -> str:
+    """Bounded no-follow read of a UTF-8 text input with path context on failure."""
+    try:
+        raw = read_document_file(path, max_bytes=max_bytes)
+    except (ValueError, OSError, NotImplementedError) as exc:
+        raise ValueError(f"cannot read {label} file {str(path)!r}: {exc}") from exc
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise ValueError(f"invalid UTF-8 in {label} file {str(path)!r}: {exc}") from exc
+
+
+def _read_json_input(path: str | Path, label: str, max_bytes: int) -> object:
+    """Parse a bounded no-follow JSON input."""
+    text = _read_text_input(path, label, max_bytes)
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid JSON in {label} file {str(path)!r}: {exc}") from exc
+
+
+def _require_json_object(value: object, label: str) -> dict:
+    """Reject non-object JSON before any field access assumes a mapping."""
+    if not isinstance(value, dict):
+        raise TypeError(f"{label} must be a JSON object")
+    return value
+
+
 def _read_key(filename: str, label: str) -> bytes:
     try:
         raw = read_document_file(filename)
@@ -397,8 +425,10 @@ def _cmd_verify_transparency(args: argparse.Namespace) -> int:
 
     report: dict = {"log": str(args.log)}
     try:
-        log = TransparencyLog.from_json(Path(args.log).read_text())
-    except (ValueError, KeyError, json.JSONDecodeError) as exc:
+        log = TransparencyLog.from_json(
+            _read_text_input(args.log, "transparency log", args.max_input_bytes)
+        )
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError, OSError, UnicodeError) as exc:
         print(json.dumps({**report, "chain_verified": False, "error": str(exc)}, indent=2))
         return 1
 
@@ -415,10 +445,17 @@ def _cmd_verify_transparency(args: argparse.Namespace) -> int:
         ok = ok and report["root_matches"]
 
     if args.sth:
-        expected_key = (
-            _read_key(args.expected_key, "expected key") if args.expected_key else None
-        )
-        sth = json.loads(Path(args.sth).read_text())
+        try:
+            expected_key = (
+                _read_key(args.expected_key, "expected key") if args.expected_key else None
+            )
+            sth = _require_json_object(
+                _read_json_input(args.sth, "signed tree head", args.max_input_bytes),
+                "signed tree head",
+            )
+        except (ValueError, TypeError, OSError, NotImplementedError) as exc:
+            print(json.dumps({**report, "sth_verified": False, "error": str(exc)}, indent=2))
+            return 1
         verified = log.verify_signed_tree_head(sth, expected_public_key=expected_key)
         report["sth_verified"] = verified
         report["sth_signer"] = str(sth.get("public_key", ""))[:16] + "…"
@@ -435,7 +472,16 @@ def _cmd_verify_transparency(args: argparse.Namespace) -> int:
         )
 
     if args.consistent_with:
-        old_proof = json.loads(Path(args.consistent_with).read_text())
+        try:
+            old_proof = _require_json_object(
+                _read_json_input(args.consistent_with, "consistency proof", args.max_input_bytes),
+                "consistency proof",
+            )
+        except (ValueError, TypeError, OSError, NotImplementedError) as exc:
+            print(json.dumps({
+                **report, "append_only_verified": False, "error": str(exc),
+            }, indent=2))
+            return 1
         consistent = log.verify_consistency(old_proof)
         report["append_only_verified"] = consistent
         report["consistent_with_size"] = old_proof.get("old_size")
@@ -556,10 +602,27 @@ def _cmd_transparency_append(args: argparse.Namespace) -> int:
     from .transparency import TransparencyLog
 
     log_path = Path(args.log)
-    log = TransparencyLog.from_json(log_path.read_text()) if log_path.exists() else TransparencyLog()
-
-    attestation = json.loads(Path(args.attestation).read_text()) if args.attestation else {}
-    metadata = json.loads(args.metadata) if args.metadata else {}
+    try:
+        if log_path.exists():
+            log = TransparencyLog.from_json(
+                _read_text_input(log_path, "transparency log", args.max_input_bytes)
+            )
+        else:
+            log = TransparencyLog()
+        attestation = (
+            _require_json_object(
+                _read_json_input(args.attestation, "attestation", args.max_input_bytes),
+                "attestation",
+            )
+            if args.attestation else {}
+        )
+        metadata = (
+            _require_json_object(json.loads(args.metadata), "metadata")
+            if args.metadata else {}
+        )
+    except (ValueError, KeyError, TypeError, json.JSONDecodeError, OSError, UnicodeError) as exc:
+        print(json.dumps({"log": str(args.log), "error": str(exc)}, indent=2))
+        return 1
     entry = log.append(attestation, metadata, timestamp=args.timestamp)
 
     out = {"appended_index": entry.index, "entries": len(log.entries), "root": log.merkle_tree_root()}
@@ -968,6 +1031,12 @@ def main(argv: list[str] | None = None) -> int:
         document_parser.add_argument(
             "--max-input-bytes", type=int, default=MAX_DOCUMENT_BYTES,
             help="bounded regular no-follow file read before parsing",
+        )
+
+    for transparency_parser in (vt, ta):
+        transparency_parser.add_argument(
+            "--max-input-bytes", type=int, default=MAX_DOCUMENT_BYTES,
+            help="bounded regular no-follow file read for log and JSON inputs",
         )
 
     args = parser.parse_args(argv)

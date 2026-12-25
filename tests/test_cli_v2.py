@@ -202,6 +202,65 @@ def test_verify_transparency_rejects_an_out_of_range_inclusion_proof(tmp_path):
     assert _json.loads(res.stdout)["inclusion"]["verified"] is False
 
 
+def test_verify_transparency_rejects_non_object_sth_and_proof(tmp_path):
+    import json as _json
+
+    log_path, _log, _sth, _key = _write_log(tmp_path, sign=False)
+    bad = tmp_path / "bad.json"
+    bad.write_text("[]")
+
+    res = _run(["verify-transparency", str(log_path), "--sth", str(bad)])
+    assert res.returncode == 1
+    report = _json.loads(res.stdout)
+    assert report["sth_verified"] is False
+    assert "JSON object" in report["error"]
+
+    res = _run(["verify-transparency", str(log_path), "--consistent-with", str(bad)])
+    assert res.returncode == 1
+    report = _json.loads(res.stdout)
+    assert report["append_only_verified"] is False
+    assert "JSON object" in report["error"]
+
+
+def test_verify_transparency_rejects_symlinked_and_oversized_inputs(tmp_path):
+    import json as _json
+
+    log_path, _log, sth_path, _key = _write_log(tmp_path)
+
+    linked = tmp_path / "linked-log.json"
+    linked.symlink_to(log_path)
+    res = _run(["verify-transparency", str(linked)])
+    assert res.returncode == 1
+    assert "cannot read" in _json.loads(res.stdout)["error"]
+
+    res = _run(["verify-transparency", str(log_path), "--max-input-bytes", "1"])
+    assert res.returncode == 1
+    assert "cannot read" in _json.loads(res.stdout)["error"]
+
+    sth_link = tmp_path / "linked-sth.json"
+    sth_link.symlink_to(sth_path)
+    res = _run(["verify-transparency", str(log_path), "--sth", str(sth_link)])
+    assert res.returncode == 1
+    assert _json.loads(res.stdout)["sth_verified"] is False
+
+
+def test_transparency_append_rejects_malformed_and_symlinked_inputs(tmp_path):
+    import json as _json
+
+    log = tmp_path / "log.json"
+    bad = tmp_path / "bad.json"
+    bad.write_text("[]")
+
+    res = _run(["transparency-append", str(log), "--attestation", str(bad)])
+    assert res.returncode == 1
+    assert "attestation must be a JSON object" in _json.loads(res.stdout)["error"]
+    assert not log.exists()
+
+    res = _run(["transparency-append", str(log), "--metadata", "[]"])
+    assert res.returncode == 1
+    assert "metadata must be a JSON object" in _json.loads(res.stdout)["error"]
+
+
 # -- v0.6.3 commands: ODT profile, steganalysis, transparency producer ---------
 
 

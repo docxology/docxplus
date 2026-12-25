@@ -40,7 +40,7 @@ def test_canonical_body_is_order_independent():
 
 
 def test_bytes_roundtrip():
-    m = Manifest()
+    m = Manifest(surface_digest="00" * 32)
     m.add(_record("a"))
     parsed = Manifest.from_bytes(m.to_bytes())
     assert parsed.records[0].slot == "a"
@@ -76,7 +76,7 @@ def test_unsigned_manifest_reports_unsigned():
 
 def test_write_and_read_manifest_in_package():
     pkg = new_base_document(["x"])
-    m = Manifest()
+    m = Manifest(surface_digest="00" * 32)
     m.add(_record("a"))
     write_manifest(pkg, m)
     # Idempotent replace.
@@ -116,7 +116,7 @@ def test_duplicate_json_keys_are_rejected_at_every_object_depth():
 def test_exact_format3_schema_refuses_ambiguous_documents(mutation):
     import json
 
-    doc = json.loads(Manifest(records=[_record("a")]).to_bytes())
+    doc = json.loads(Manifest(records=[_record("a")], surface_digest="00" * 32).to_bytes())
     module = doc["modules"][0]
     if mutation == "extra_top":
         doc["unknown"] = 1
@@ -161,7 +161,7 @@ def test_threshold_schema_requires_exact_signed_commitments(mutation):
         "mode": "threshold", "k": 2, "n": 3, "checksummed_shares": True,
         "share_digests": ["01" * 32, "02" * 32, "03" * 32],
     }
-    doc = json.loads(Manifest(records=[record]).to_bytes())
+    doc = json.loads(Manifest(records=[record], surface_digest="00" * 32).to_bytes())
     sealing = doc["modules"][0]["sealing"]
     if mutation == "missing_commitments":
         del sealing["share_digests"]
@@ -187,6 +187,16 @@ def test_threshold_schema_requires_exact_signed_commitments(mutation):
         Manifest.from_bytes(json.dumps(doc).encode())
 
 
+@pytest.mark.parametrize("surface_digest", ["", "zz" * 32, "00" * 31])
+def test_manifest_requires_a_valid_surface_digest(surface_digest):
+    import json
+
+    doc = json.loads(Manifest(records=[_record("a")], surface_digest="00" * 32).to_bytes())
+    doc["surface_digest"] = surface_digest
+    with pytest.raises(ValueError, match="surface_digest"):
+        Manifest.from_bytes(json.dumps(doc).encode())
+
+
 def test_threshold_commitments_roundtrip_and_bind_signature():
     record = _record("a")
     record.encrypted = True
@@ -195,7 +205,9 @@ def test_threshold_commitments_roundtrip_and_bind_signature():
         "share_digests": ["01" * 32, "02" * 32, "03" * 32],
     }
     private, public = generate_signing_key()
-    manifest = Manifest(records=[record], public_key=public.hex())
+    manifest = Manifest(
+        records=[record], public_key=public.hex(), surface_digest="00" * 32
+    )
     manifest.signature = sign(manifest.canonical_body(), private).hex()
     loaded = Manifest.from_bytes(manifest.to_bytes())
     assert loaded.verify_signature()

@@ -186,8 +186,6 @@ def _all_parts_reachable(pkg: OpcPackage) -> bool:
         frontier.extend(targets_of(part))
 
     for part in pkg.parts:
-        if part.endswith(".rels"):
-            continue
         if part not in reachable:
             return False
     return True
@@ -251,15 +249,14 @@ def _check_intelligence(
     # changes nothing the signature covers *as stored*, so a package whose visible
     # prose had been rewritten passed `docxplus validate` with no findings at all.
     # `verify` caught it, but validate is the command a release process runs.
-    if manifest.surface_digest:
-        from .container import _compute_surface_digest
+    from .container import _compute_surface_digest
 
-        if manifest.surface_digest != _compute_surface_digest(pkg):
-            report.fail(
-                report.intelligence_errors,
-                "stored surface_digest does not match the package — the visible "
-                "document or its part graph has been altered since signing",
-            )
+    if manifest.surface_digest != _compute_surface_digest(pkg):
+        report.fail(
+            report.intelligence_errors,
+            "stored surface_digest does not match the package — the visible "
+            "document or its part graph has been altered since signing",
+        )
 
     if manifest.signature or manifest.public_key:
         if not manifest.verify_signature():
@@ -407,15 +404,14 @@ def _check_odt_intelligence(pkg, report: ValidationReport, *, verify_payloads: b
     # Same recomputation for the ODF profile. Parity here is the whole point of the
     # shared code path: a check present on one profile and absent on the other makes
     # the weaker profile the one an attacker chooses to present.
-    if manifest.surface_digest:
-        from .odt_container import compute_odt_surface_digest
+    from .odt_container import compute_odt_surface_digest
 
-        if manifest.surface_digest != compute_odt_surface_digest(pkg):
-            report.fail(
-                report.intelligence_errors,
-                "stored surface_digest does not match the package — the visible "
-                "document or its part graph has been altered since signing",
-            )
+    if manifest.surface_digest != compute_odt_surface_digest(pkg):
+        report.fail(
+            report.intelligence_errors,
+            "stored surface_digest does not match the package — the visible "
+            "document or its part graph has been altered since signing",
+        )
 
     if manifest.signature or manifest.public_key:
         if not manifest.verify_signature():
