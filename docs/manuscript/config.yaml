@@ -83,3 +83,12 @@ render:
   # unexplained exemption is how a gate quietly stops being one. Empty is the
   # correct state: add an entry only when a diagnostic is genuinely benign.
   benign_diagnostics: []
+
+files:
+  - "02_methods.md"
+  - "03_results.md"
+  - "04_discussion.md"
+  - "99_references.md"
+publication:
+  repository_url: "https://github.com/docxology/docxplus"
+  year: "2026"
