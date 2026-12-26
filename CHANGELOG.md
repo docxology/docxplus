@@ -6,6 +6,8 @@ versioning is [semantic](https://semver.org/).
 Findings referenced by number are recorded in full in [`docs/redteam-audit.md`](docs/redteam-audit.md).
 
 
+## [Unreleased]
+
 ## [2.3.0] - 2026-12-25
 
 ### Added
