@@ -1,13 +1,20 @@
 {
   "@context": "https://doi.org/10.5063/schema/codemeta-2.0",
   "@type": "SoftwareSourceCode",
-  "name": "docxplus \u2014 the Intelligent Document Container",
-  "description": "DOCX and ODT containers with modular, signed and payload-encrypted intelligence layers through standards-defined package extension points, with an optional steganographer media backend. Structural validation is not full standards certification; authenticity requires a pinned key.",
-  "version": "2.3.0",
-  "programmingLanguage": "Python",
-  "runtimePlatform": "Python 3.11+",
-  "license": "https://spdx.org/licenses/MIT",
+  "author": [
+    {
+      "@id": "https://orcid.org/0000-0001-6232-9096",
+      "@type": "Person",
+      "affiliation": {
+        "@type": "Organization",
+        "name": "Active Inference Institute"
+      },
+      "familyName": "Friedman",
+      "givenName": "Daniel Ari"
+    }
+  ],
   "codeRepository": "https://github.com/docxology/docxplus",
+  "description": "DOCX and ODT containers with modular, signed and payload-encrypted intelligence layers through standards-defined package extension points, with an optional steganographer media backend. Structural validation is not full standards certification; authenticity requires a pinned key.",
   "keywords": [
     "OOXML",
     "DOCX",
@@ -18,16 +25,9 @@
     "document security",
     "reproducible research"
   ],
-  "author": [
-    {
-      "@type": "Person",
-      "givenName": "Daniel Ari",
-      "familyName": "Friedman",
-      "@id": "https://orcid.org/0000-0001-6232-9096",
-      "affiliation": {
-        "@type": "Organization",
-        "name": "Active Inference Institute"
-      }
-    }
-  ]
+  "license": "MIT",
+  "name": "docxplus \u2014 the Intelligent Document Container",
+  "programmingLanguage": "Python",
+  "runtimePlatform": "Python 3.11+",
+  "version": "2.3.0"
 }
