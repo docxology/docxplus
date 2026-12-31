@@ -145,6 +145,7 @@ Python or Lua.
 
 | Key | Controls |
 | --- | --- |
+| `files` | Ordered list of numbered section filenames. Each file must exist in the manuscript directory and appear only once. Unlisted drafts are excluded. |
 | `paper`, `authors`, `keywords`, `metadata` | front matter |
 | `linkReferences`, `nameInLink` | whether crossref references are hyperlinks |
 | `formalism_kinds` | which classes are numbered, and their displayed titles |

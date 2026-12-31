@@ -94,6 +94,35 @@ def missing_pdf_tools(settings: dict) -> list[str]:
     return [tool for tool in required if shutil.which(tool) is None]
 
 
+def render_sources(src_dir: Path, out_dir: Path, values: dict[str, str]) -> list[Path]:
+    """Hydrate the configuration and only its ordered sections for both renderers."""
+    config, missing = render_text((src_dir / "config.yaml").read_text(encoding="utf-8"), values)
+    metadata = yaml.safe_load(config)
+    files = metadata.get("files") if isinstance(metadata, dict) else None
+    if not isinstance(files, list) or not files:
+        raise ValueError("config.yaml needs a nonempty files list")
+
+    sections: dict[str, str] = {}
+    for name in files:
+        if not isinstance(name, str) or not re.fullmatch(r"[0-9][\w.-]*\.md", name):
+            raise ValueError(f"invalid manuscript section filename: {name!r}")
+        if name in sections:
+            raise ValueError(f"duplicate manuscript section: {name}")
+        path = src_dir / name
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(f"missing or nonregular manuscript section: {name}")
+        text, unresolved = render_text(path.read_text(encoding="utf-8"), values)
+        missing.update(unresolved)
+        sections[name] = text
+    if missing:
+        raise ValueError(f"unresolved manuscript tokens: {sorted(missing)}")
+
+    (out_dir / "config.yaml").write_text(config, encoding="utf-8")
+    for name, text in sections.items():
+        (out_dir / name).write_text(text, encoding="utf-8")
+    return [out_dir / name for name in sections]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -115,33 +144,14 @@ def main(argv: list[str] | None = None) -> int:
     if build_fig_script.is_file():
         subprocess.run([sys.executable, str(build_fig_script)], check=True)
 
-    unresolved: set[str] = set()
-    rendered: list[Path] = []
-    
-    # Process all section markdown files in order
-    for path in sorted(src_dir.glob("[0-9]*.md")):
-        text, missing = render_text(path.read_text(), values)
-        unresolved |= missing
-        dest = out_dir / path.name
-        dest.write_text(text)
-        rendered.append(dest)
-
-    # config.yaml carries {{TOKENS}} too (version, date), and pandoc reads it
-    # verbatim, so it has to be substituted into the output tree like any section
-    # rather than passed straight from source.
-    config_src = src_dir / "config.yaml"
-    config_out = config_src
-    if config_src.is_file():
-        text, missing = render_text(config_src.read_text(), values)
-        unresolved |= missing
-        config_out = out_dir / "config.yaml"
-        config_out.write_text(text)
-
+    try:
+        rendered = render_sources(src_dir, out_dir, values)
+    except (OSError, ValueError, yaml.YAMLError) as error:
+        sys.stderr.write(f"manuscript render failed: {error}\n")
+        return 1
+    config_out = out_dir / "config.yaml"
     for dest in rendered:
         print(f"Rendered: {dest}")
-    if unresolved:
-        sys.stderr.write(f"unresolved manuscript tokens: {sorted(unresolved)}\n")
-        return 1
 
     if args.text_only:
         print("text-only render: PDF compilation skipped")
