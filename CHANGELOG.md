@@ -5,13 +5,17 @@ versioning is [semantic](https://semver.org/).
 
 Findings referenced by number are recorded in full in [`docs/redteam-audit.md`](docs/redteam-audit.md).
 
-
 ## [Unreleased]
 
-## [2.3.0] - 2026-12-25
-
 ### Added
+
 - Standardized documentation, release metadata, CI and verification records.
+
+### Fixed
+
+- The manuscript renderer follows the authored section list and excludes
+  template placeholders.
+- The 2.3.0 release record agrees with the citation metadata and tagged changelog.
 
 ## [2.3.0] — 2026-11-10
 

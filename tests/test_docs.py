@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 import pytest
+import yaml
 
 from docxplus.project_paths import project_root
 
@@ -52,3 +53,19 @@ def test_internal_links_resolve(document):
     for target in re.findall(r"\]\((?!https?://|mailto:)([^)#]+)", document.read_text()):
         resolved = (document.parent / target.strip()).resolve()
         assert resolved.exists(), f"{document.relative_to(ROOT)} links a missing target: {target}"
+
+
+def test_release_has_one_changelog_entry_matching_the_citation_and_notes():
+    """A second heading must not silently assign another date to a released version."""
+    citation = yaml.safe_load((ROOT / "CITATION.cff").read_text(encoding="utf-8"))
+    version = citation["version"]
+    date = str(citation["date-released"])
+    headings = re.findall(
+        rf"^##[ \t]+\[{re.escape(version)}\](.*)$",
+        (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"),
+        re.MULTILINE,
+    )
+    assert len(headings) == 1
+    assert re.fullmatch(rf"\s*[-—]\s*{re.escape(date)}\s*", headings[0])
+    notes = ROOT / "docs" / "releases" / f"v{version}.md"
+    assert re.search(rf"^Release date: {re.escape(date)}\.$", notes.read_text(), re.MULTILINE)

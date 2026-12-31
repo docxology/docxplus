@@ -85,10 +85,13 @@ render:
   benign_diagnostics: []
 
 files:
-  - "02_methods.md"
-  - "03_results.md"
-  - "04_discussion.md"
-  - "99_references.md"
+  - "00_00_cover.md"
+  - "00_abstract.md"
+  - "01_the_format.md"
+  - "02_implementation.md"
+  - "03_evaluation.md"
+  - "04_conclusion.md"
+
 publication:
   repository_url: "https://github.com/docxology/docxplus"
   year: "2026"

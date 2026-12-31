@@ -12,14 +12,18 @@ before regenerating their output.
 
 ## Sections
 
+The `files` list in [config.yaml](config.yaml) sets the order for hydration
+and native PDF compilation. The shared render uses the hydrated sections.
+Citeproc builds the bibliography from `references.bib`.
+
 | File | Content |
 | --- | --- |
+| [`00_00_cover.md`](00_00_cover.md) | cover plate |
 | [`00_abstract.md`](00_abstract.md) | one-paragraph statement of the format and its capabilities |
 | [`01_the_format.md`](01_the_format.md) | the two-contract model and the channels |
 | [`02_implementation.md`](02_implementation.md) | the module layers (package, crypto, payloads/provenance/reproduction, media, composition/intake) |
 | [`03_evaluation.md`](03_evaluation.md) | round-trip integrity, the living manuscript, capacity, conformance, adversarial verification |
 | [`04_conclusion.md`](04_conclusion.md) | what the format achieves and its honest boundaries |
-| [`00_00_cover.md`](00_00_cover.md) | cover plate |
 | [`config.yaml`](config.yaml) | paper metadata, formalism kinds, and render settings |
 | [`formalism.lua`](formalism.lua) | numbers definitions/theorems/propositions and resolves references to them |
 | [Figure registry](figure_registry.json) | Figure labels and accessibility text for the shared renderer |
